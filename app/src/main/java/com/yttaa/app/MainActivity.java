@@ -40,6 +40,8 @@ import java.util.Locale;
 public class MainActivity extends AppCompatActivity {
 
     private static final String URL_GAME = "https://kiyan321-creator.github.io/yttaa/";
+    private static final String URL_WHATSAPP_CHANNEL = "https://whatsapp.com/channel/0029Vb90uvzGufItE8hVA60B";
+    private static final String URL_TIKTOK_SUPPORT = "https://www.tiktok.com/@rakiyansandyosavo?_r=1&_t=ZS-9C77tVhvYXu";
     private static final String GAME_HOST = "kiyan321-creator.github.io";
 
     private DrawerLayout drawerLayout;
@@ -407,6 +409,31 @@ public class MainActivity extends AppCompatActivity {
         View btnRefresh = findViewById(R.id.btnRefresh);
         if (btnRefresh != null && webView != null) {
             btnRefresh.setOnClickListener(v -> webView.reload());
+        }
+
+        View navJoinChannel = findViewById(R.id.navJoinChannel);
+        if (navJoinChannel != null) {
+            navJoinChannel.setOnClickListener(v -> {
+                if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.START);
+                openUrlExternally(URL_WHATSAPP_CHANNEL);
+            });
+        }
+
+        View navSupportTiktok = findViewById(R.id.navSupportTiktok);
+        if (navSupportTiktok != null) {
+            navSupportTiktok.setOnClickListener(v -> {
+                if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.START);
+                openUrlExternally(URL_TIKTOK_SUPPORT);
+            });
+        }
+
+        View navEnterWeb = findViewById(R.id.navEnterWeb);
+        if (navEnterWeb != null && webView != null) {
+            navEnterWeb.setOnClickListener(v -> {
+                if (tvHeaderTitle != null) tvHeaderTitle.setText("Yttaa — Katalog Game");
+                webView.loadUrl(URL_GAME);
+                if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.START);
+            });
         }
     }
 
