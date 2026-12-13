@@ -3,13 +3,17 @@ package com.yttaa.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.DownloadManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
@@ -37,9 +41,12 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -66,14 +73,30 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String URL_GAME = "https://kiyan321-creator.github.io/yttaa/";
-    private static final String URL_ANIME = "https://animasu.me/";
-    private static final String URL_TIKTOK = "https://ssstik.io/";
+    private static final String URL_ANIMASU = "https://animasu.me/";
+    private static final String URL_ANICHIN = "https://anichin.com.co/";
+    private static final String URL_ANOBOY = "https://anoboy.at/";
+    private static final String URL_TIKTOK = "https://ssstik.io/id";
+    private static final String URL_YOUTUBE = "https://savefrom.co.id/youtube-video-downloader";
+
+    private static final String[][] TEBAK_ABSURD = {
+            {"Kenapa ayam menyeberang jalan?", "Karena di seberang lagi ada promo nasi kucing."},
+            {"Apa bedanya kucing sama kulkas?", "Kucing ngeong, kulkas nge-freeze pas tagihan listrik naik."},
+            {"Benda apa yang makin dipotong makin panjang?", "Bayangan pas sore-sore sambil mikirin nasib."},
+            {"Kenapa nyamuk bunyinya ngiiing?", "Karena lagi nyetel nada dering sebelum nyedot darah."},
+            {"Buah apa yang paling sering galau?", "Apel—karena sering dibandingin sama mangga."},
+            {"Hewan apa yang jago main futsal?", "Kucing garong—posisinya kiper karena refleknya cepet pas lihat ikan."},
+            {"Kenapa semut jalannya baris-berbaris?", "Karena kalau jalan sendiri-sendiri takut nyasar ke gelas kopi."},
+            {"Apa persamaan kamu sama Wi-Fi?", "Kalau sinyalnya lemah langsung bikin emosi satu rumah."},
+            {"Kenapa pintu kulkas kalau ditutup pelan?", "Takut ada yang bangun padahal di dalam cuma ada es batu."},
+            {"Ikan apa yang paling susah ditebak?", "Ikan-nya lagi sembunyi di balik kalimat ini."}
+    };
 
     private DrawerLayout drawerLayout;
     private WebView webView;
@@ -86,6 +109,11 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout floatingDlBar;
     private TextView tvFloatingDlText;
     private ProgressBar pbFloatingDl;
+
+    private FrameLayout extraFeatureContainer;
+    private int currentAbsurdIndex = 0;
+    private int absurdScore = 0;
+    private final Random random = new Random();
 
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customViewCallback;
@@ -146,13 +174,310 @@ public class MainActivity extends AppCompatActivity {
         pbFloatingDl = findViewById(R.id.pbFloatingDl);
 
         setupFullscreenContainer();
+        setupExtraFeatureContainer();
         requestLegacyStoragePermissionIfNeeded();
         setupWebView();
         setupNavigation();
         setupBackNavigation();
         startDownloadTracker();
 
-        webView.loadUrl(URL_GAME);
+        tvHeaderTitle.setText("Yttaa — Animasu");
+        webView.loadUrl(URL_ANIMASU);
+    }
+
+    private void setupExtraFeatureContainer() {
+        ViewGroup decorOrContent = findViewById(android.R.id.content);
+        extraFeatureContainer = new FrameLayout(this);
+        extraFeatureContainer.setBackgroundColor(Color.parseColor("#0D1017"));
+        extraFeatureContainer.setVisibility(View.GONE);
+        decorOrContent.addView(
+                extraFeatureContainer,
+                new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                )
+        );
+    }
+
+    private boolean isExtraFeatureVisible() {
+        return extraFeatureContainer != null && extraFeatureContainer.getVisibility() == View.VISIBLE;
+    }
+
+    private void hideExtraFeature() {
+        if (extraFeatureContainer != null) {
+            extraFeatureContainer.removeAllViews();
+            extraFeatureContainer.setVisibility(View.GONE);
+        }
+    }
+
+    private void openUrlInWebView(String url, String title) {
+        hideExtraFeature();
+        showDownloadPanel(false);
+        if (tvHeaderTitle != null) {
+            tvHeaderTitle.setText(title);
+        }
+        webView.loadUrl(url);
+        if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.closeDrawer(GravityCompat.START);
+        }
+    }
+
+    private void showAbsurdGameView() {
+        if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.closeDrawer(GravityCompat.START);
+        }
+        showDownloadPanel(false);
+        tvHeaderTitle.setText("Yttaa — Tebak Absurd");
+
+        extraFeatureContainer.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.parseColor("#0D1017"));
+        scroll.setPadding(36, 40, 36, 40);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tvBadge = new TextView(this);
+        tvBadge.setText("MINI-GAME • TEBAK-TEBAKAN ABSURD");
+        tvBadge.setTextColor(Color.parseColor("#00CEC9"));
+        tvBadge.setTextSize(12f);
+        tvBadge.setTypeface(null, Typeface.BOLD);
+        box.addView(tvBadge);
+
+        TextView tvScore = new TextView(this);
+        tvScore.setText("Skor iseng: " + absurdScore);
+        tvScore.setTextColor(Color.parseColor("#949EB8"));
+        tvScore.setTextSize(13f);
+        tvScore.setPadding(0, 6, 0, 20);
+        box.addView(tvScore);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundColor(Color.parseColor("#161B29"));
+        card.setPadding(32, 32, 32, 32);
+
+        TextView tvQuestion = new TextView(this);
+        tvQuestion.setTextColor(Color.WHITE);
+        tvQuestion.setTextSize(17f);
+        tvQuestion.setTypeface(null, Typeface.BOLD);
+        card.addView(tvQuestion);
+
+        TextView tvAnswer = new TextView(this);
+        tvAnswer.setTextColor(Color.parseColor("#FFD166"));
+        tvAnswer.setTextSize(15f);
+        tvAnswer.setPadding(0, 18, 0, 6);
+        tvAnswer.setVisibility(View.GONE);
+        card.addView(tvAnswer);
+
+        box.addView(card);
+
+        Button btnReveal = new Button(this);
+        btnReveal.setText("Buka Jawaban (+1 Skor)");
+        btnReveal.setBackgroundColor(Color.parseColor("#00B894"));
+        btnReveal.setTextColor(Color.parseColor("#0D1017"));
+        btnReveal.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams lpBtn1 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBtn1.setMargins(0, 24, 0, 12);
+        btnReveal.setLayoutParams(lpBtn1);
+        box.addView(btnReveal);
+
+        Button btnNext = new Button(this);
+        btnNext.setText("Acak Soal Absurd Lain");
+        btnNext.setBackgroundColor(Color.parseColor("#252D42"));
+        btnNext.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams lpBtn2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBtn2.setMargins(0, 0, 0, 12);
+        btnNext.setLayoutParams(lpBtn2);
+        box.addView(btnNext);
+
+        Button btnBack = new Button(this);
+        btnBack.setText("Kembali Nonton");
+        btnBack.setBackgroundColor(Color.parseColor("#161B29"));
+        btnBack.setTextColor(Color.parseColor("#949EB8"));
+        box.addView(btnBack);
+
+        final boolean[] answerShown = {false};
+        Runnable renderQuestion = () -> {
+            tvQuestion.setText(TEBAK_ABSURD[currentAbsurdIndex][0]);
+            tvAnswer.setText("Jawaban: " + TEBAK_ABSURD[currentAbsurdIndex][1]);
+            tvAnswer.setVisibility(View.GONE);
+            answerShown[0] = false;
+            tvScore.setText("Skor iseng: " + absurdScore);
+        };
+
+        currentAbsurdIndex = random.nextInt(TEBAK_ABSURD.length);
+        renderQuestion.run();
+
+        btnReveal.setOnClickListener(v -> {
+            tvAnswer.setVisibility(View.VISIBLE);
+            if (!answerShown[0]) {
+                answerShown[0] = true;
+                absurdScore++;
+                tvScore.setText("Skor iseng: " + absurdScore);
+            }
+        });
+
+        btnNext.setOnClickListener(v -> {
+            int nextIdx = random.nextInt(TEBAK_ABSURD.length);
+            if (nextIdx == currentAbsurdIndex && TEBAK_ABSURD.length > 1) {
+                nextIdx = (currentAbsurdIndex + 1) % TEBAK_ABSURD.length;
+            }
+            currentAbsurdIndex = nextIdx;
+            renderQuestion.run();
+        });
+
+        btnBack.setOnClickListener(v -> hideExtraFeature());
+
+        scroll.addView(box);
+        extraFeatureContainer.addView(scroll);
+        extraFeatureContainer.setVisibility(View.VISIBLE);
+        extraFeatureContainer.bringToFront();
+    }
+
+    private String getAppVersionName() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pInfo != null && pInfo.versionName != null && !pInfo.versionName.isEmpty()) {
+                return pInfo.versionName;
+            }
+        } catch (Exception ignored) {}
+        return "1.1.0";
+    }
+
+    private void showBugReportAndVersionView() {
+        if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            drawerLayout.closeDrawer(GravityCompat.START);
+        }
+        showDownloadPanel(false);
+        tvHeaderTitle.setText("Yttaa — Info & Laporan Bug");
+
+        extraFeatureContainer.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.parseColor("#0D1017"));
+        scroll.setPadding(36, 40, 36, 40);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tvVersionTitle = new TextView(this);
+        tvVersionTitle.setText("VERSI APLIKASI");
+        tvVersionTitle.setTextColor(Color.parseColor("#00CEC9"));
+        tvVersionTitle.setTextSize(12f);
+        tvVersionTitle.setTypeface(null, Typeface.BOLD);
+        box.addView(tvVersionTitle);
+
+        LinearLayout infoCard = new LinearLayout(this);
+        infoCard.setOrientation(LinearLayout.VERTICAL);
+        infoCard.setBackgroundColor(Color.parseColor("#161B29"));
+        infoCard.setPadding(32, 28, 32, 28);
+        LinearLayout.LayoutParams lpInfo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpInfo.setMargins(0, 12, 0, 28);
+        infoCard.setLayoutParams(lpInfo);
+
+        TextView tvInfoDetail = new TextView(this);
+        String currentUrl = (webView != null && webView.getUrl() != null) ? webView.getUrl() : "-";
+        tvInfoDetail.setText(
+                "Nama App: Yttaa\n" +
+                        "Versi APK: " + getAppVersionName() + "\n" +
+                        "Perangkat: " + Build.MANUFACTURER + " " + Build.MODEL + "\n" +
+                        "Android SDK: " + Build.VERSION.SDK_INT + "\n" +
+                        "Halaman aktif: " + currentUrl
+        );
+        tvInfoDetail.setTextColor(Color.WHITE);
+        tvInfoDetail.setTextSize(14f);
+        infoCard.addView(tvInfoDetail);
+        box.addView(infoCard);
+
+        TextView tvBugLabel = new TextView(this);
+        tvBugLabel.setText("LAPORAN BUG");
+        tvBugLabel.setTextColor(Color.parseColor("#00CEC9"));
+        tvBugLabel.setTextSize(12f);
+        tvBugLabel.setTypeface(null, Typeface.BOLD);
+        box.addView(tvBugLabel);
+
+        EditText etBug = new EditText(this);
+        etBug.setHint("Tulis detail bug (contoh: video macet, iklan muncul, tombol gagal diklik)...");
+        etBug.setHintTextColor(Color.parseColor("#6E7791"));
+        etBug.setTextColor(Color.WHITE);
+        etBug.setBackgroundColor(Color.parseColor("#161B29"));
+        etBug.setMinLines(4);
+        etBug.setGravity(Gravity.TOP | Gravity.START);
+        etBug.setPadding(28, 24, 28, 24);
+        LinearLayout.LayoutParams lpInput = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpInput.setMargins(0, 12, 0, 20);
+        etBug.setLayoutParams(lpInput);
+        box.addView(etBug);
+
+        Button btnCopyBug = new Button(this);
+        btnCopyBug.setText("Salin Laporan Bug");
+        btnCopyBug.setBackgroundColor(Color.parseColor("#00B894"));
+        btnCopyBug.setTextColor(Color.parseColor("#0D1017"));
+        btnCopyBug.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams lpCopy = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpCopy.setMargins(0, 0, 0, 12);
+        btnCopyBug.setLayoutParams(lpCopy);
+        box.addView(btnCopyBug);
+
+        Button btnShareBug = new Button(this);
+        btnShareBug.setText("Kirim / Bagikan Laporan");
+        btnShareBug.setBackgroundColor(Color.parseColor("#252D42"));
+        btnShareBug.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams lpShare = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpShare.setMargins(0, 0, 0, 12);
+        btnShareBug.setLayoutParams(lpShare);
+        box.addView(btnShareBug);
+
+        Button btnBack = new Button(this);
+        btnBack.setText("Tutup");
+        btnBack.setBackgroundColor(Color.parseColor("#161B29"));
+        btnBack.setTextColor(Color.parseColor("#949EB8"));
+        box.addView(btnBack);
+
+        java.util.function.Supplier<String> buildReportText = () -> {
+            String desc = etBug.getText() != null ? etBug.getText().toString().trim() : "";
+            if (desc.isEmpty()) {
+                desc = "(Belum diisi)";
+            }
+            String activeUrl = (webView != null && webView.getUrl() != null) ? webView.getUrl() : "-";
+            return "=== Laporan Bug Yttaa ===\n" +
+                    "Versi APK: " + getAppVersionName() + "\n" +
+                    "Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (API " + Build.VERSION.SDK_INT + ")\n" +
+                    "URL: " + activeUrl + "\n" +
+                    "Detail: " + desc;
+        };
+
+        btnCopyBug.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Laporan Bug Yttaa", buildReportText.get()));
+                Toast.makeText(this, "Laporan bug disalin ke clipboard", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        btnShareBug.setOnClickListener(v -> {
+            try {
+                Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                sendIntent.setType("text/plain");
+                sendIntent.putExtra(Intent.EXTRA_SUBJECT, "Laporan Bug Yttaa v" + getAppVersionName());
+                sendIntent.putExtra(Intent.EXTRA_TEXT, buildReportText.get());
+                startActivity(Intent.createChooser(sendIntent, "Kirim laporan bug lewat"));
+            } catch (Exception e) {
+                Toast.makeText(this, "Gagal membuka menu bagikan", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        btnBack.setOnClickListener(v -> hideExtraFeature());
+
+        scroll.addView(box);
+        extraFeatureContainer.addView(scroll);
+        extraFeatureContainer.setVisibility(View.VISIBLE);
+        extraFeatureContainer.bringToFront();
     }
 
     private void setupFullscreenContainer() {
@@ -175,6 +500,8 @@ public class MainActivity extends AppCompatActivity {
             public void handleOnBackPressed() {
                 if (isInFullscreenVideo()) {
                     hideCustomVideoView();
+                } else if (isExtraFeatureVisible()) {
+                    hideExtraFeature();
                 } else if (panelDownloads.getVisibility() == View.VISIBLE) {
                     showDownloadPanel(false);
                 } else if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
@@ -379,9 +706,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 swipeRefresh.setRefreshing(false);
-                if (!url.contains("github.io")) {
-                    injectAdBlockerScript(view);
-                }
+                injectAdBlockerScript(view);
             }
         });
 
@@ -496,7 +821,7 @@ public class MainActivity extends AppCompatActivity {
                 "var href=(el.getAttribute('href')||'').toLowerCase();" +
                 "var id=(el.id||'').toLowerCase();" +
                 "var cls=(el.className||'').toString().toLowerCase();" +
-                "return txt.includes('download')||txt.includes('unduh')||href.includes('download')||href.includes('mediafire')||id.includes('download')||cls.includes('download');" +
+                "return txt.includes('download')||txt.includes('unduh')||href.includes('download')||id.includes('download')||cls.includes('download');" +
                 "}" +
                 "function cleanAds(){" +
                 "document.querySelectorAll('.kln,#overplay,#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,ins.adsbygoogle,[id*=\"floatads\"],[id*=\"banner-ad\"],[class*=\"banner-ad\"],[class*=\"ads-box\"],[class*=\"iklan\"]').forEach(function(el){if(!isSafeDownloadEl(el))hideEl(el);});" +
@@ -637,12 +962,12 @@ public class MainActivity extends AppCompatActivity {
                 String lower = (clean + " " + url).toLowerCase(Locale.ROOT);
                 if (lower.contains("mp3") || lower.contains("audio")) {
                     ext = "mp3";
-                } else if (lower.contains("ssstik") || lower.contains("tiktok") || lower.contains("video") || lower.contains("mp4")) {
+                } else if (lower.contains("ssstik") || lower.contains("tiktok") || lower.contains("savefrom") || lower.contains("youtube") || lower.contains("video") || lower.contains("mp4")) {
                     ext = "mp4";
                 } else if (lower.contains("zip")) {
                     ext = "zip";
                 } else {
-                    ext = "apk";
+                    ext = "mp4";
                 }
             }
             clean = clean + "." + ext;
@@ -665,32 +990,65 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupNavigation() {
         findViewById(R.id.btnMenu).setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
-        findViewById(R.id.btnRefresh).setOnClickListener(v -> webView.reload());
-        findViewById(R.id.btnOpenDl).setOnClickListener(v -> showDownloadPanel(true));
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> {
+            hideExtraFeature();
+            webView.reload();
+        });
+        findViewById(R.id.btnOpenDl).setOnClickListener(v -> {
+            hideExtraFeature();
+            showDownloadPanel(true);
+        });
         findViewById(R.id.btnCloseDlPanel).setOnClickListener(v -> showDownloadPanel(false));
 
-        findViewById(R.id.navGame).setOnClickListener(v -> {
-            showDownloadPanel(false);
-            tvHeaderTitle.setText("Yttaa — Katalog Game");
-            webView.loadUrl(URL_GAME);
-            drawerLayout.closeDrawer(GravityCompat.START);
-        });
-        findViewById(R.id.navAnime).setOnClickListener(v -> {
-            showDownloadPanel(false);
-            tvHeaderTitle.setText("Yttaa — Nonton Anime");
-            webView.loadUrl(URL_ANIME);
-            drawerLayout.closeDrawer(GravityCompat.START);
-        });
-        findViewById(R.id.navTiktok).setOnClickListener(v -> {
-            showDownloadPanel(false);
-            tvHeaderTitle.setText("Yttaa — TT Downloader");
-            webView.loadUrl(URL_TIKTOK);
-            drawerLayout.closeDrawer(GravityCompat.START);
-        });
-        findViewById(R.id.navDownloads).setOnClickListener(v -> {
-            showDownloadPanel(true);
-            drawerLayout.closeDrawer(GravityCompat.START);
-        });
+        View navAnimeView = findViewById(R.id.navAnime);
+        if (navAnimeView != null) {
+            navAnimeView.setOnClickListener(v -> openUrlInWebView(URL_ANIMASU, "Yttaa — Animasu"));
+        }
+
+        View navAnichinView = findViewById(R.id.navAnichin);
+        if (navAnichinView != null) {
+            navAnichinView.setOnClickListener(v -> openUrlInWebView(URL_ANICHIN, "Yttaa — Anichin"));
+        }
+
+        View navAnoboyView = findViewById(R.id.navAnoboy);
+        if (navAnoboyView != null) {
+            navAnoboyView.setOnClickListener(v -> openUrlInWebView(URL_ANOBOY, "Yttaa — Anoboy"));
+        }
+
+        View navTiktokView = findViewById(R.id.navTiktok);
+        if (navTiktokView != null) {
+            navTiktokView.setOnClickListener(v -> openUrlInWebView(URL_TIKTOK, "Yttaa — TikTok Downloader"));
+        }
+
+        View navYoutubeView = findViewById(R.id.navYoutube);
+        if (navYoutubeView != null) {
+            navYoutubeView.setOnClickListener(v -> openUrlInWebView(URL_YOUTUBE, "Yttaa — YouTube Downloader"));
+        }
+
+        View navDownloadsView = findViewById(R.id.navDownloads);
+        if (navDownloadsView != null) {
+            navDownloadsView.setOnClickListener(v -> {
+                hideExtraFeature();
+                showDownloadPanel(true);
+                drawerLayout.closeDrawer(GravityCompat.START);
+            });
+        }
+
+        View navAbsurdGameView = findViewById(R.id.navAbsurdGame);
+        if (navAbsurdGameView != null) {
+            navAbsurdGameView.setOnClickListener(v -> {
+                drawerLayout.closeDrawer(GravityCompat.START);
+                showAbsurdGameView();
+            });
+        }
+
+        View navBugReportView = findViewById(R.id.navBugReport);
+        if (navBugReportView != null) {
+            navBugReportView.setOnClickListener(v -> {
+                drawerLayout.closeDrawer(GravityCompat.START);
+                showBugReportAndVersionView();
+            });
+        }
     }
 
     private void showDownloadPanel(boolean show) {
@@ -766,7 +1124,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (downloadIds.isEmpty() && savedBlobItems.isEmpty() && panelDownloads.getVisibility() == View.VISIBLE) {
             TextView empty = new TextView(this);
-            empty.setText("Belum ada unduhan di sesi ini.\nSemua file game/video yang diunduh otomatis tersimpan di folder Download HP.");
+            empty.setText("Belum ada unduhan di sesi ini.\nSemua file video yang diunduh otomatis tersimpan di folder Download HP.");
             empty.setTextColor(Color.parseColor("#949EB8"));
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, 80, 0, 0);
@@ -806,7 +1164,7 @@ public class MainActivity extends AppCompatActivity {
 
                     if (running && !hasActive) {
                         hasActive = true;
-                        if (panelDownloads.getVisibility() != View.VISIBLE && !isInFullscreenVideo()) {
+                        if (panelDownloads.getVisibility() != View.VISIBLE && !isInFullscreenVideo() && !isExtraFeatureVisible()) {
                             floatingDlBar.setVisibility(View.VISIBLE);
                             pbFloatingDl.setProgress(percent);
                             tvFloatingDlText.setText("⏳ " + title + " • " + percent + "% (" + speedStr + ")");
@@ -820,7 +1178,7 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) {}
         }
 
-        if (!hasActive || panelDownloads.getVisibility() == View.VISIBLE || isInFullscreenVideo()) {
+        if (!hasActive || panelDownloads.getVisibility() == View.VISIBLE || isInFullscreenVideo() || isExtraFeatureVisible()) {
             floatingDlBar.setVisibility(View.GONE);
         }
     }
@@ -839,7 +1197,7 @@ public class MainActivity extends AppCompatActivity {
         tvTitle.setText(item.title);
         tvTitle.setTextColor(Color.WHITE);
         tvTitle.setTextSize(14f);
-        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTitle.setTypeface(null, Typeface.BOLD);
         card.addView(tvTitle);
 
         TextView tvInfo = new TextView(this);
@@ -877,7 +1235,7 @@ public class MainActivity extends AppCompatActivity {
         tvTitle.setText(title);
         tvTitle.setTextColor(Color.WHITE);
         tvTitle.setTextSize(14f);
-        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTitle.setTypeface(null, Typeface.BOLD);
         card.addView(tvTitle);
 
         TextView tvInfo = new TextView(this);
