@@ -89,11 +89,14 @@ public class MainActivity extends AppCompatActivity {
         if (tvHeaderTitle != null) {
             tvHeaderTitle.setText("Yttaa — Katalog Game");
         }
-        webView.loadUrl(URL_GAME);
+        if (webView != null) {
+            webView.loadUrl(URL_GAME);
+        }
     }
 
     private void setupFullscreenContainer() {
         ViewGroup decorOrContent = findViewById(android.R.id.content);
+        if (decorOrContent == null) return;
         customViewContainer = new FrameLayout(this);
         customViewContainer.setBackgroundColor(Color.BLACK);
         customViewContainer.setVisibility(View.GONE);
@@ -147,16 +150,18 @@ public class MainActivity extends AppCompatActivity {
         customVideoView = view;
         customViewCallback = callback;
 
-        customViewContainer.removeAllViews();
-        customViewContainer.addView(
-                customVideoView,
-                new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                )
-        );
-        customViewContainer.setVisibility(View.VISIBLE);
-        customViewContainer.bringToFront();
+        if (customViewContainer != null) {
+            customViewContainer.removeAllViews();
+            customViewContainer.addView(
+                    customVideoView,
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+            );
+            customViewContainer.setVisibility(View.VISIBLE);
+            customViewContainer.bringToFront();
+        }
 
         if (drawerLayout != null) {
             drawerLayout.setVisibility(View.INVISIBLE);
@@ -174,8 +179,10 @@ public class MainActivity extends AppCompatActivity {
         applyFullscreenSystemBars(false);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
 
-        customViewContainer.removeAllViews();
-        customViewContainer.setVisibility(View.GONE);
+        if (customViewContainer != null) {
+            customViewContainer.removeAllViews();
+            customViewContainer.setVisibility(View.GONE);
+        }
         customVideoView = null;
 
         if (drawerLayout != null) {
@@ -278,6 +285,7 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("SetJavaScriptEnabled")
     private void setupWebView() {
+        if (webView == null) return;
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -349,9 +357,11 @@ public class MainActivity extends AppCompatActivity {
                         return true;
                     }
                 });
-                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                transport.setWebView(tempWeb);
-                resultMsg.sendToTarget();
+                if (resultMsg != null && resultMsg.obj instanceof WebView.WebViewTransport) {
+                    WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                    transport.setWebView(tempWeb);
+                    resultMsg.sendToTarget();
+                }
                 return true;
             }
 
@@ -395,12 +405,12 @@ public class MainActivity extends AppCompatActivity {
         }
 
         View btnRefresh = findViewById(R.id.btnRefresh);
-        if (btnRefresh != null) {
+        if (btnRefresh != null && webView != null) {
             btnRefresh.setOnClickListener(v -> webView.reload());
         }
 
         View navGame = findViewById(R.id.navGame);
-        if (navGame != null) {
+        if (navGame != null && webView != null) {
             navGame.setOnClickListener(v -> {
                 if (tvHeaderTitle != null) tvHeaderTitle.setText("Yttaa — Katalog Game");
                 webView.loadUrl(URL_GAME);
