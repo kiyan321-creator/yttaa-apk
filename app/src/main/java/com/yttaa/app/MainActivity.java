@@ -386,16 +386,37 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
+            @SuppressLint("SetJavaScriptEnabled")
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                 WebView tempWeb = new WebView(view.getContext());
+                WebSettings tempSettings = tempWeb.getSettings();
+                tempSettings.setJavaScriptEnabled(true);
+                tempSettings.setDomStorageEnabled(true);
+
+                tempWeb.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                    String extracted = extractFileNameFromHeader(contentDisposition);
+                    String guessed = (extracted != null) ? extracted : URLUtil.guessFileName(url, contentDisposition, mimeType);
+                    String finalName = ensureValidFileName(guessed, mimeType, url);
+                    String finalMime = resolveMimeType(finalName, mimeType);
+                    if (url.startsWith("blob:") || url.startsWith("data:")) {
+                        handleBlobOrDataDownload(url, finalName, finalMime);
+                    } else {
+                        enqueueNativeDownload(finalName, url, userAgent, finalMime);
+                    }
+                });
+
                 tempWeb.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                        webView.loadUrl(req.getUrl().toString());
+                        String targetUrl = req.getUrl().toString();
+                        if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
+                            webView.loadUrl(targetUrl);
+                        }
                         return true;
                     }
                 });
+
                 WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                 transport.setWebView(tempWeb);
                 resultMsg.sendToTarget();
@@ -446,21 +467,26 @@ public class MainActivity extends AppCompatActivity {
         String js = "(function(){" +
                 "if(window.__yttaaAdCleanInstalled)return;window.__yttaaAdCleanInstalled=true;" +
                 "function hideEl(el){if(!el)return;el.style.setProperty('display','none','important');el.style.setProperty('visibility','hidden','important');el.style.setProperty('height','0','important');el.style.setProperty('max-height','0','important');el.style.setProperty('margin','0','important');el.style.setProperty('padding','0','important');}" +
-                "function cleanAds(){" +
-                "document.querySelectorAll('.kln,#overplay,#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,.ads,ins.adsbygoogle,[id*=\"floatads\"],[id*=\"banner-ad\"],[class*=\"banner-ad\"],[class*=\"ads-box\"],[class*=\"iklan\"]').forEach(hideEl);" +
-                "document.querySelectorAll('a[href]').forEach(function(a){" +
-                "var h=(a.getAttribute('href')||'').toLowerCase();" +
-                "var img=a.querySelector('img');" +
-                "if(img){" +
-                "var r=img.getBoundingClientRect();" +
-                "var isWideBanner=(r.width>220 && r.height>0 && r.height<140);" +
-                "var isExternalAd=!h.includes(location.hostname) && !h.startsWith('/') && !h.startsWith('#') && !h.startsWith('javascript');" +
-                "if(isWideBanner || isExternalAd){hideEl(a.parentElement && a.parentElement.childElementCount===1 ? a.parentElement : a);}" +
+                "function isSafeDownloadEl(el){" +
+                "if(!el)return false;" +
+                "var txt=(el.innerText||'').toLowerCase();" +
+                "var href=(el.getAttribute('href')||'').toLowerCase();" +
+                "var id=(el.id||'').toLowerCase();" +
+                "var cls=(el.className||'').toString().toLowerCase();" +
+                "return txt.includes('download')||txt.includes('unduh')||href.includes('download')||href.includes('mediafire')||id.includes('download')||cls.includes('download');" +
                 "}" +
+                "function cleanAds(){" +
+                "document.querySelectorAll('.kln,#overplay,#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,ins.adsbygoogle,[id*=\"floatads\"],[id*=\"banner-ad\"],[class*=\"banner-ad\"],[class*=\"ads-box\"],[class*=\"iklan\"]').forEach(function(el){if(!isSafeDownloadEl(el))hideEl(el);});" +
+                "document.querySelectorAll('a[href] img').forEach(function(img){" +
+                "var a=img.closest('a');" +
+                "if(!a||isSafeDownloadEl(a)||isSafeDownloadEl(img))return;" +
+                "var r=img.getBoundingClientRect();" +
+                "var isWideBanner=(r.width>260 && r.height>0 && r.height<110);" +
+                "if(isWideBanner){hideEl(a.parentElement && a.parentElement.childElementCount===1 ? a.parentElement : a);}" +
                 "});" +
                 "}" +
                 "cleanAds();" +
-                "setInterval(cleanAds,600);" +
+                "setInterval(cleanAds,800);" +
                 "window.addEventListener('scroll',cleanAds,{passive:true});" +
                 "document.addEventListener('touchstart',cleanAds,{passive:true});" +
                 "})();";
