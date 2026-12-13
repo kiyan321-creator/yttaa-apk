@@ -85,6 +85,15 @@ public class MainActivity extends AppCompatActivity {
     private static final String URL_TIKTOK = "https://ssstik.io/id";
     private static final String URL_YOUTUBE = "https://savefrom.co.id/youtube-video-downloader";
 
+    private static final String[] AD_BLOCK_KEYWORDS = {
+            "doubleclick", "googlesyndication", "googleadservices", "googletagmanager",
+            "popads", "popcash", "adsterra", "exoclick", "propellerads", "hilltopads",
+            "juicyads", "mgid", "taboola", "outbrain", "revcontent", "trafficjunky",
+            "adcash", "bidvertiser", "clickadu", "pushame", "notifpush", "onclkds",
+            "tsyndicate", "a-ads", "coinzilla", "histats", "shinystat", "adsco.re",
+            "acscdn", "dtscout", "trafficstars", "ero-advertising", "plugrush"
+    };
+
     private static final String[][] TEBAK_ABSURD = {
             {"Kenapa ayam menyeberang jalan?", "Karena di seberang lagi ada promo nasi kucing."},
             {"Apa bedanya kucing sama kulkas?", "Kucing ngeong, kulkas nge-freeze pas tagihan listrik naik."},
@@ -644,8 +653,28 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isBlockedAdUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        String u = rawUrl.toLowerCase(Locale.ROOT);
+        if (u.contains("animasu") || u.contains("anichin") || u.contains("anoboy")
+                || u.contains("ssstik") || u.contains("savefrom") || u.contains(".mp4")
+                || u.contains(".m3u8") || u.contains(".ts") || u.contains(".mp3")
+                || u.contains("blob:") || u.contains("data:")) {
+            return false;
+        }
+        for (String kw : AD_BLOCK_KEYWORDS) {
+            if (u.contains(kw)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean handleSpecialOrExternalUrl(WebView targetView, String url) {
         if (url == null || url.isEmpty()) return true;
+        if (isBlockedAdUrl(url)) {
+            return true;
+        }
         if (url.startsWith("http://") || url.startsWith("https://")) {
             return false;
         }
@@ -654,7 +683,8 @@ public class MainActivity extends AppCompatActivity {
                 Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
                 if (intent != null) {
                     String fallbackUrl = intent.getStringExtra("browser_fallback_url");
-                    if (fallbackUrl != null && (fallbackUrl.startsWith("http://") || fallbackUrl.startsWith("https://"))) {
+                    if (fallbackUrl != null && !isBlockedAdUrl(fallbackUrl)
+                            && (fallbackUrl.startsWith("http://") || fallbackUrl.startsWith("https://"))) {
                         targetView.loadUrl(fallbackUrl);
                         return true;
                     }
@@ -693,11 +723,8 @@ public class MainActivity extends AppCompatActivity {
             @Nullable
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                String u = request.getUrl().toString().toLowerCase(Locale.ROOT);
-                if (u.contains("doubleclick") || u.contains("googlesyndication") ||
-                        u.contains("popads") || u.contains("adsterra") || u.contains("exoclick") ||
-                        u.contains("propellerads") || u.contains("hilltopads") || u.contains("juicyads") ||
-                        u.contains("mgid") || u.contains("taboola") || u.contains("outbrain")) {
+                String u = request.getUrl().toString();
+                if (isBlockedAdUrl(u)) {
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 }
                 return super.shouldInterceptRequest(view, request);
@@ -742,6 +769,7 @@ public class MainActivity extends AppCompatActivity {
                 tempWeb.setWebChromeClient(new WebChromeClient());
 
                 tempWeb.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                    if (isBlockedAdUrl(url)) return;
                     String extracted = extractFileNameFromHeader(contentDisposition);
                     String guessed = (extracted != null) ? extracted : URLUtil.guessFileName(url, contentDisposition, mimeType);
                     String finalName = ensureValidFileName(guessed, mimeType, url);
@@ -757,6 +785,9 @@ public class MainActivity extends AppCompatActivity {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                         String targetUrl = req.getUrl().toString();
+                        if (isBlockedAdUrl(targetUrl)) {
+                            return true;
+                        }
                         if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
                             webView.loadUrl(targetUrl);
                             return true;
@@ -789,6 +820,7 @@ public class MainActivity extends AppCompatActivity {
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
+                if (isBlockedAdUrl(url)) return;
                 String extracted = extractFileNameFromHeader(contentDisposition);
                 String guessed = (extracted != null) ? extracted : URLUtil.guessFileName(url, contentDisposition, mimeType);
                 String finalName = ensureValidFileName(guessed, mimeType, url);
@@ -813,8 +845,20 @@ public class MainActivity extends AppCompatActivity {
 
     private void injectAdBlockerScript(WebView view) {
         String js = "(function(){" +
-                "if(window.__yttaaAdCleanInstalled)return;window.__yttaaAdCleanInstalled=true;" +
-                "function hideEl(el){if(!el)return;el.style.setProperty('display','none','important');el.style.setProperty('visibility','hidden','important');el.style.setProperty('height','0','important');el.style.setProperty('max-height','0','important');el.style.setProperty('margin','0','important');el.style.setProperty('padding','0','important');}" +
+                "window.open=function(){return null;};" +
+                "function killEl(el){" +
+                "if(!el||!el.style)return;" +
+                "if(el.tagName==='VIDEO'||el.querySelector('video')||el.closest('video'))return;" +
+                "el.style.setProperty('display','none','important');" +
+                "el.style.setProperty('visibility','hidden','important');" +
+                "el.style.setProperty('opacity','0','important');" +
+                "el.style.setProperty('pointer-events','none','important');" +
+                "el.style.setProperty('width','0','important');" +
+                "el.style.setProperty('height','0','important');" +
+                "el.style.setProperty('max-height','0','important');" +
+                "el.style.setProperty('margin','0','important');" +
+                "el.style.setProperty('padding','0','important');" +
+                "}" +
                 "function isSafeDownloadEl(el){" +
                 "if(!el)return false;" +
                 "var txt=(el.innerText||'').toLowerCase();" +
@@ -823,20 +867,39 @@ public class MainActivity extends AppCompatActivity {
                 "var cls=(el.className||'').toString().toLowerCase();" +
                 "return txt.includes('download')||txt.includes('unduh')||href.includes('download')||id.includes('download')||cls.includes('download');" +
                 "}" +
-                "function cleanAds(){" +
-                "document.querySelectorAll('.kln,#overplay,#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,ins.adsbygoogle,[id*=\"floatads\"],[id*=\"banner-ad\"],[class*=\"banner-ad\"],[class*=\"ads-box\"],[class*=\"iklan\"]').forEach(function(el){if(!isSafeDownloadEl(el))hideEl(el);});" +
-                "document.querySelectorAll('a[href] img').forEach(function(img){" +
-                "var a=img.closest('a');" +
-                "if(!a||isSafeDownloadEl(a)||isSafeDownloadEl(img))return;" +
-                "var r=img.getBoundingClientRect();" +
-                "var isWideBanner=(r.width>260 && r.height>0 && r.height<110);" +
-                "if(isWideBanner){hideEl(a.parentElement && a.parentElement.childElementCount===1 ? a.parentElement : a);}" +
+                "function isAdSrc(src){" +
+                "if(!src)return false;" +
+                "var s=src.toLowerCase();" +
+                "return s.includes('doubleclick')||s.includes('googlesyndication')||s.includes('popads')||s.includes('adsterra')||s.includes('exoclick')||s.includes('propellerads')||s.includes('hilltopads')||s.includes('juicyads')||s.includes('mgid')||s.includes('taboola')||s.includes('outbrain')||s.includes('adsco.re')||s.includes('trafficjunky')||s.includes('revcontent');" +
+                "}" +
+                "function cleanAggressive(){" +
+                "document.querySelectorAll('.kln,#overplay,#overlay,[id*=\"overplay\"],[class*=\"overplay\"],#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,.ads,.adsbygoogle,ins.adsbygoogle,[id*=\"floatads\"],[id*=\"banner-ad\"],[id*=\"sticky-ad\"],[id*=\"pop-ad\"],[class*=\"banner-ad\"],[class*=\"ads-box\"],[class*=\"iklan\"],[class*=\"floating-ads\"],[class*=\"sticky_ads\"]').forEach(function(el){if(!isSafeDownloadEl(el))killEl(el);});" +
+                "document.querySelectorAll('iframe').forEach(function(f){" +
+                "var src=f.getAttribute('src')||'';" +
+                "var isPlayer=src.includes('embed')||src.includes('player')||src.includes('stream')||src.includes('mp4')||src.includes('m3u8')||src.includes('ok.ru')||src.includes('mega.nz')||src.includes('dood')||src.includes('mp4upload')||src.includes('vidhide')||src.includes('filemoon');" +
+                "if(!isPlayer || isAdSrc(src)){killEl(f);}" +
+                "});" +
+                "document.querySelectorAll('a[href]').forEach(function(a){" +
+                "var href=a.getAttribute('href')||'';" +
+                "if(isAdSrc(href)&&!isSafeDownloadEl(a)){killEl(a);}" +
+                "});" +
+                "document.querySelectorAll('div,section,aside').forEach(function(el){" +
+                "if(el.querySelector('video')||el.querySelector('iframe')||isSafeDownloadEl(el))return;" +
+                "var st=window.getComputedStyle(el);" +
+                "if(st.position==='fixed'||st.position==='sticky'){" +
+                "var r=el.getBoundingClientRect();" +
+                "if(r.height>0 && r.height<260){killEl(el);}" +
+                "}" +
                 "});" +
                 "}" +
-                "cleanAds();" +
-                "setInterval(cleanAds,800);" +
-                "window.addEventListener('scroll',cleanAds,{passive:true});" +
-                "document.addEventListener('touchstart',cleanAds,{passive:true});" +
+                "cleanAggressive();" +
+                "if(!window.__yttaaCleanerLoop){" +
+                "window.__yttaaCleanerLoop=setInterval(cleanAggressive,500);" +
+                "if(window.MutationObserver){" +
+                "var obs=new MutationObserver(function(){cleanAggressive();});" +
+                "obs.observe(document.documentElement||document.body,{childList:true,subtree:true});" +
+                "}" +
+                "}" +
                 "})();";
         view.evaluateJavascript(js, null);
     }
