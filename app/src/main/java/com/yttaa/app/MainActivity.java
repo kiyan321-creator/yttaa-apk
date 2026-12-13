@@ -317,6 +317,33 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean handleSpecialOrExternalUrl(WebView targetView, String url) {
+        if (url == null || url.isEmpty()) return true;
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            return false;
+        }
+        if (url.startsWith("intent://")) {
+            try {
+                Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                if (intent != null) {
+                    String fallbackUrl = intent.getStringExtra("browser_fallback_url");
+                    if (fallbackUrl != null && (fallbackUrl.startsWith("http://") || fallbackUrl.startsWith("https://"))) {
+                        targetView.loadUrl(fallbackUrl);
+                        return true;
+                    }
+                    intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                    intent.setComponent(null);
+                    startActivity(intent);
+                }
+            } catch (Exception ignored) {}
+            return true;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) {}
+        return true;
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void setupWebView() {
         WebSettings settings = webView.getSettings();
@@ -333,14 +360,7 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String url = request.getUrl().toString();
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    return false;
-                }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Exception ignored) {}
-                return true;
+                return handleSpecialOrExternalUrl(view, request.getUrl().toString());
             }
 
             @Nullable
@@ -393,6 +413,8 @@ public class MainActivity extends AppCompatActivity {
                 WebSettings tempSettings = tempWeb.getSettings();
                 tempSettings.setJavaScriptEnabled(true);
                 tempSettings.setDomStorageEnabled(true);
+                tempSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+                tempWeb.setWebChromeClient(new WebChromeClient());
 
                 tempWeb.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
                     String extracted = extractFileNameFromHeader(contentDisposition);
@@ -412,8 +434,9 @@ public class MainActivity extends AppCompatActivity {
                         String targetUrl = req.getUrl().toString();
                         if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
                             webView.loadUrl(targetUrl);
+                            return true;
                         }
-                        return true;
+                        return handleSpecialOrExternalUrl(webView, targetUrl);
                     }
                 });
 
@@ -680,7 +703,17 @@ public class MainActivity extends AppCompatActivity {
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             String cookies = CookieManager.getInstance().getCookie(url);
             if (cookies != null) req.addRequestHeader("Cookie", cookies);
-            if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
+
+            String effectiveUa = (userAgent != null && !userAgent.trim().isEmpty())
+                    ? userAgent
+                    : (webView != null ? webView.getSettings().getUserAgentString() : null);
+            if (effectiveUa != null) req.addRequestHeader("User-Agent", effectiveUa);
+
+            String referer = (webView != null) ? webView.getUrl() : null;
+            if (referer != null && (referer.startsWith("http://") || referer.startsWith("https://"))) {
+                req.addRequestHeader("Referer", referer);
+            }
+
             if (mimeType != null && !mimeType.isEmpty()) req.setMimeType(mimeType);
 
             req.setTitle(safeName);
