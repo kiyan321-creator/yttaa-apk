@@ -180,7 +180,9 @@ public class MainActivity extends AppCompatActivity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String u = request.getUrl().toString().toLowerCase(Locale.ROOT);
                 if (u.contains("doubleclick") || u.contains("googlesyndication") ||
-                    u.contains("popads") || u.contains("adsterra") || u.contains("exoclick")) {
+                    u.contains("popads") || u.contains("adsterra") || u.contains("exoclick") ||
+                    u.contains("propellerads") || u.contains("hilltopads") || u.contains("juicyads") ||
+                    u.contains("mgid") || u.contains("taboola") || u.contains("outbrain")) {
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 }
                 return super.shouldInterceptRequest(view, request);
@@ -190,8 +192,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 swipeRefresh.setRefreshing(false);
                 if (!url.contains("github.io")) {
-                    String adCleanJs = "setInterval(function(){document.querySelectorAll('.kln,#overplay,#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,.ads,[id*=\"floatads\"]').forEach(e=>e.remove());},700);";
-                    view.evaluateJavascript(adCleanJs, null);
+                    injectAdBlockerScript(view);
                 }
             }
         });
@@ -255,6 +256,31 @@ public class MainActivity extends AppCompatActivity {
         });
 
         swipeRefresh.setOnRefreshListener(() -> webView.reload());
+    }
+
+    private void injectAdBlockerScript(WebView view) {
+        String js = "(function(){" +
+                "if(window.__yttaaAdCleanInstalled)return;window.__yttaaAdCleanInstalled=true;" +
+                "function hideEl(el){if(!el)return;el.style.setProperty('display','none','important');el.style.setProperty('visibility','hidden','important');el.style.setProperty('height','0','important');el.style.setProperty('max-height','0','important');el.style.setProperty('margin','0','important');el.style.setProperty('padding','0','important');}" +
+                "function cleanAds(){" +
+                "document.querySelectorAll('.kln,#overplay,#teaser1,#teaser2,#teaser3,.blox,.footercpm,.iklan,.ads,ins.adsbygoogle,[id*=\"floatads\"],[id*=\"banner-ad\"],[class*=\"banner-ad\"],[class*=\"ads-box\"],[class*=\"iklan\"]').forEach(hideEl);" +
+                "document.querySelectorAll('a[href]').forEach(function(a){" +
+                "var h=(a.getAttribute('href')||'').toLowerCase();" +
+                "var img=a.querySelector('img');" +
+                "if(img){" +
+                "var r=img.getBoundingClientRect();" +
+                "var isWideBanner=(r.width>220 && r.height>0 && r.height<140);" +
+                "var isExternalAd=!h.includes(location.hostname) && !h.startsWith('/') && !h.startsWith('#') && !h.startsWith('javascript');" +
+                "if(isWideBanner || isExternalAd){hideEl(a.parentElement && a.parentElement.childElementCount===1 ? a.parentElement : a);}" +
+                "}" +
+                "});" +
+                "}" +
+                "cleanAds();" +
+                "setInterval(cleanAds,600);" +
+                "window.addEventListener('scroll',cleanAds,{passive:true});" +
+                "document.addEventListener('touchstart',cleanAds,{passive:true});" +
+                "})();";
+        view.evaluateJavascript(js, null);
     }
 
     private String extractFileNameFromHeader(String contentDisposition) {
