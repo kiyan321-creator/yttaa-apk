@@ -41,19 +41,10 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Yttaa — Animasu"
+                    android:text="Yttaa — Katalog Game"
                     android:textColor="#FFFFFF"
                     android:textSize="16sp"
                     android:textStyle="bold" />
-
-                <ImageButton
-                    android:id="@+id/btnOpenDl"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Unduhan"
-                    android:src="@android:drawable/stat_sys_download"
-                    android:tint="#00CEC9" />
 
                 <ImageButton
                     android:id="@+id/btnRefresh"
@@ -89,91 +80,9 @@
 
             </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
         </LinearLayout>
-
-        <!-- Bar Download Mengambang -->
-        <LinearLayout
-            android:id="@+id/floatingDlBar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:layout_margin="12dp"
-            android:background="#1A2030"
-            android:elevation="6dp"
-            android:orientation="vertical"
-            android:padding="12dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tvFloatingDlText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
-
-            <ProgressBar
-                android:id="@+id/pbFloatingDl"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="6dp"
-                android:layout_marginTop="6dp"
-                android:max="100"
-                android:progressTint="#00B894" />
-        </LinearLayout>
-
-        <!-- Panel Daftar Unduhan -->
-        <LinearLayout
-            android:id="@+id/panelDownloads"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#0D1017"
-            android:clickable="true"
-            android:focusable="true"
-            android:orientation="vertical"
-            android:padding="16dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingBottom="12dp">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Daftar Unduhan"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnCloseDlPanel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:backgroundTint="#252D42"
-                    android:text="Tutup"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <LinearLayout
-                    android:id="@+id/containerDownloadList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </ScrollView>
-        </LinearLayout>
     </FrameLayout>
 
-    <!-- Drawer Menu Rapi -->
+    <!-- Drawer Menu Katalog Game -->
     <ScrollView
         android:layout_width="290dp"
         android:layout_height="match_parent"
@@ -190,7 +99,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="18dp"
+                android:layout_marginBottom="20dp"
                 android:background="#191F30"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -221,129 +130,46 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Streaming Bebas Iklan &amp; Tools"
+                        android:text="Katalog Game"
                         android:textColor="#00CEC9"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Kategori: Nonton Anime -->
+            <!-- 3 Opsi Baru -->
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="NONTON ANIME"
-                android:textColor="#8A94B2"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/navAnime"
+                android:id="@+id/navJoinChannel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:layout_marginBottom="10dp"
                 android:background="#181E2E"
                 android:padding="14dp"
-                android:text="▶  Animasu"
+                android:text="Join saluran"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp" />
 
             <TextView
-                android:id="@+id/navAnichin"
+                android:id="@+id/navSupportTiktok"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:layout_marginBottom="10dp"
                 android:background="#181E2E"
                 android:padding="14dp"
-                android:text="▶  Anichin"
+                android:text="Suport tiktok"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp" />
 
             <TextView
-                android:id="@+id/navAnoboy"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="18dp"
-                android:background="#181E2E"
-                android:padding="14dp"
-                android:text="▶  Anoboy"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp" />
-
-            <!-- Kategori: Downloader -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="DOWNLOADER"
-                android:textColor="#8A94B2"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/navTiktok"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:background="#181E2E"
-                android:padding="14dp"
-                android:text="⬇  TikTok Tanpa Watermark"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/navYoutube"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:background="#181E2E"
-                android:padding="14dp"
-                android:text="⬇  YouTube Downloader"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/navDownloads"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="18dp"
-                android:background="#181E2E"
-                android:padding="14dp"
-                android:text="📁  Daftar Unduhan"
-                android:textColor="#00B894"
-                android:textSize="14sp" />
-
-            <!-- Kategori: Hiburan & Info -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="HIBURAN &amp; INFO"
-                android:textColor="#8A94B2"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/navAbsurdGame"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:background="#181E2E"
-                android:padding="14dp"
-                android:text="🤪  Tebak-Tebakan Absurd"
-                android:textColor="#FFD166"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/navBugReport"
+                android:id="@+id/navEnterWeb"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
                 android:background="#181E2E"
                 android:padding="14dp"
-                android:text="🐞  Laporan Bug &amp; Versi APK"
-                android:textColor="#949EB8"
+                android:text="Masuk via web"
+                android:textColor="#00CEC9"
                 android:textSize="14sp" />
+
         </LinearLayout>
     </ScrollView>
 
