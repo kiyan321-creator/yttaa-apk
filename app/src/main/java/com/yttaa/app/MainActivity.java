@@ -1,21 +1,30 @@
 package com.yttaa.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.DownloadManager;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -33,11 +42,16 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,9 +78,22 @@ public class MainActivity extends AppCompatActivity {
 
     private ValueCallback<Uri[]> filePathCallback;
     private final List<Long> downloadIds = new ArrayList<>();
+    private final List<SavedBlobItem> savedBlobItems = new ArrayList<>();
     private final Map<Long, Long> lastBytesMap = new HashMap<>();
     private final Map<Long, Long> lastTimeMap = new HashMap<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private static class SavedBlobItem {
+        final String title;
+        final String sizeText;
+        final Uri uri;
+
+        SavedBlobItem(String title, String sizeText, Uri uri) {
+            this.title = title;
+            this.sizeText = sizeText;
+            this.uri = uri;
+        }
+    }
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -100,11 +127,22 @@ public class MainActivity extends AppCompatActivity {
         tvFloatingDlText = findViewById(R.id.tvFloatingDlText);
         pbFloatingDl = findViewById(R.id.pbFloatingDl);
 
+        requestLegacyStoragePermissionIfNeeded();
         setupWebView();
         setupNavigation();
         startDownloadTracker();
 
         webView.loadUrl(URL_GAME);
+    }
+
+    private void requestLegacyStoragePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this,
+                        new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 101);
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -117,6 +155,8 @@ public class MainActivity extends AppCompatActivity {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+        webView.addJavascriptInterface(new BlobDownloadBridge(), "YttaaBlobBridge");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -198,11 +238,112 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
                 String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                enqueueNativeDownload(fileName, url, userAgent);
+                if (url.startsWith("blob:") || url.startsWith("data:")) {
+                    handleBlobOrDataDownload(url, fileName, mimeType);
+                } else {
+                    enqueueNativeDownload(fileName, url, userAgent, mimeType);
+                }
             }
         });
 
         swipeRefresh.setOnRefreshListener(() -> webView.reload());
+    }
+
+    private void handleBlobOrDataDownload(String url, String fileName, String mimeType) {
+        Toast.makeText(this, "Menyiapkan file untuk disimpan...", Toast.LENGTH_SHORT).show();
+        if (url.startsWith("data:")) {
+            new BlobDownloadBridge().saveBase64File(url, fileName, mimeType);
+            return;
+        }
+        String safeUrl = url.replace("'", "\\'");
+        String safeFile = fileName.replace("'", "\\'");
+        String safeMime = (mimeType != null ? mimeType : "application/octet-stream").replace("'", "\\'");
+        String js = "(function(){" +
+                "fetch('" + safeUrl + "').then(r=>r.blob()).then(b=>{" +
+                "var reader=new FileReader();" +
+                "reader.onloadend=function(){YttaaBlobBridge.saveBase64File(reader.result,'" + safeFile + "','" + safeMime + "');};" +
+                "reader.readAsDataURL(b);" +
+                "}).catch(e=>YttaaBlobBridge.onBlobError(e.toString()));" +
+                "})();";
+        webView.evaluateJavascript(js, null);
+    }
+
+    private class BlobDownloadBridge {
+        @JavascriptInterface
+        public void saveBase64File(String dataUrl, String rawFileName, String mimeType) {
+            try {
+                int commaIdx = dataUrl.indexOf(',');
+                String base64Part = (commaIdx >= 0) ? dataUrl.substring(commaIdx + 1) : dataUrl;
+                byte[] bytes = Base64.decode(base64Part, Base64.DEFAULT);
+
+                String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
+                String finalName = ensureValidFileName(rawFileName, resolvedMime);
+                Uri savedUri = writeBytesToPublicDownloads(finalName, resolvedMime, bytes);
+
+                handler.post(() -> {
+                    if (savedUri != null) {
+                        savedBlobItems.add(0, new SavedBlobItem(finalName, formatSize(bytes.length), savedUri));
+                        Toast.makeText(MainActivity.this, "Tersimpan di folder Download: " + finalName, Toast.LENGTH_LONG).show();
+                        refreshDownloadUI();
+                    } else {
+                        Toast.makeText(MainActivity.this, "Gagal menulis file ke penyimpanan", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                onBlobError(e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void onBlobError(String err) {
+            handler.post(() -> Toast.makeText(MainActivity.this, "Gagal memproses unduhan: " + err, Toast.LENGTH_SHORT).show());
+        }
+    }
+
+    private Uri writeBytesToPublicDownloads(String fileName, String mimeType, byte[] data) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                Uri itemUri = getContentResolver().insert(collection, values);
+                if (itemUri != null) {
+                    try (OutputStream os = getContentResolver().openOutputStream(itemUri)) {
+                        if (os != null) os.write(data);
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(itemUri, values, null, null);
+                    return itemUri;
+                }
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) dir.mkdirs();
+                File outFile = new File(dir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(data);
+                }
+                MediaScannerConnection.scanFile(this, new String[]{outFile.getAbsolutePath()}, new String[]{mimeType}, null);
+                return Uri.fromFile(outFile);
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private String ensureValidFileName(String rawName, String mimeType) {
+        String clean = (rawName == null || rawName.trim().isEmpty())
+                ? "yttaa_" + System.currentTimeMillis()
+                : rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (!clean.contains(".")) {
+            String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
+            if (ext == null || ext.isEmpty()) ext = "bin";
+            clean = clean + "." + ext;
+        }
+        return clean;
     }
 
     private void setupNavigation() {
@@ -240,18 +381,26 @@ public class MainActivity extends AppCompatActivity {
         if (show) refreshDownloadUI();
     }
 
-    private void enqueueNativeDownload(String title, String url, String userAgent) {
+    private void enqueueNativeDownload(String title, String url, String userAgent, String mimeType) {
         try {
+            String safeName = ensureValidFileName(title, mimeType);
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             String cookies = CookieManager.getInstance().getCookie(url);
             if (cookies != null) req.addRequestHeader("Cookie", cookies);
             if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
+            if (mimeType != null && !mimeType.isEmpty()) req.setMimeType(mimeType);
 
-            String safeName = title.replaceAll("[^a-zA-Z0-9._-]", "_");
-            req.setTitle(title);
+            req.setTitle(safeName);
             req.setDescription("Mengunduh melalui Yttaa");
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName);
+            req.setAllowedOverMetered(true);
+            req.setAllowedOverRoaming(true);
+
+            try {
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName);
+            } catch (Exception secEx) {
+                req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, safeName);
+            }
 
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm != null) {
@@ -259,11 +408,14 @@ public class MainActivity extends AppCompatActivity {
                 downloadIds.add(0, id);
                 lastBytesMap.put(id, 0L);
                 lastTimeMap.put(id, System.currentTimeMillis());
-                Toast.makeText(this, "Mengunduh: " + title, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Mengunduh ke folder Download: " + safeName, Toast.LENGTH_SHORT).show();
                 refreshDownloadUI();
             }
         } catch (Exception e) {
-            Toast.makeText(this, "Gagal memulai unduhan: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Membuka tautan di browser: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception ignored) {}
         }
     }
 
@@ -286,15 +438,21 @@ public class MainActivity extends AppCompatActivity {
             containerDownloadList.removeAllViews();
         }
 
-        if (downloadIds.isEmpty() && panelDownloads.getVisibility() == View.VISIBLE) {
+        if (downloadIds.isEmpty() && savedBlobItems.isEmpty() && panelDownloads.getVisibility() == View.VISIBLE) {
             TextView empty = new TextView(this);
-            empty.setText("Belum ada unduhan di sesi ini.\nSemua file game/video yang diunduh otomatis tercatat di sini dengan kecepatan real-time.");
+            empty.setText("Belum ada unduhan di sesi ini.\nSemua file game/video yang diunduh otomatis tersimpan di folder Download HP.");
             empty.setTextColor(Color.parseColor("#949EB8"));
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, 80, 0, 0);
             containerDownloadList.addView(empty);
             floatingDlBar.setVisibility(View.GONE);
             return;
+        }
+
+        if (panelDownloads.getVisibility() == View.VISIBLE) {
+            for (SavedBlobItem item : savedBlobItems) {
+                addSavedBlobCard(item);
+            }
         }
 
         long now = System.currentTimeMillis();
@@ -305,6 +463,7 @@ public class MainActivity extends AppCompatActivity {
                 if (c != null && c.moveToFirst()) {
                     String title = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE));
                     int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    int reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
                     long downloaded = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
                     long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
 
@@ -329,7 +488,7 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     if (panelDownloads.getVisibility() == View.VISIBLE) {
-                        addDownloadCard(dm, id, title, status, downloaded, total, percent, speedStr);
+                        addDownloadCard(dm, id, title, status, reason, downloaded, total, percent, speedStr);
                     }
                 }
             } catch (Exception ignored) {}
@@ -340,7 +499,45 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void addDownloadCard(DownloadManager dm, long id, String title, int status, long downloaded, long total, int percent, String speedStr) {
+    private void addSavedBlobCard(SavedBlobItem item) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundColor(Color.parseColor("#141824"));
+        card.setPadding(32, 28, 32, 28);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, 22);
+        card.setLayoutParams(lp);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(item.title);
+        tvTitle.setTextColor(Color.WHITE);
+        tvTitle.setTextSize(14f);
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.addView(tvTitle);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setPadding(0, 8, 0, 0);
+        tvInfo.setTextSize(12f);
+        tvInfo.setText("✓ Tersimpan di Download • " + item.sizeText + " (Ketuk untuk buka)");
+        tvInfo.setTextColor(Color.parseColor("#00B894"));
+        card.addView(tvInfo);
+
+        card.setOnClickListener(v -> {
+            try {
+                Intent open = new Intent(Intent.ACTION_VIEW);
+                open.setDataAndType(item.uri, "*/*");
+                open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(open);
+            } catch (Exception e) {
+                Toast.makeText(this, "File ada di folder Download HP", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        containerDownloadList.addView(card);
+    }
+
+    private void addDownloadCard(DownloadManager dm, long id, String title, int status, int reason, long downloaded, long total, int percent, String speedStr) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundColor(Color.parseColor("#141824"));
@@ -362,7 +559,7 @@ public class MainActivity extends AppCompatActivity {
         tvInfo.setTextSize(12f);
 
         if (status == DownloadManager.STATUS_SUCCESSFUL) {
-            tvInfo.setText("✓ Selesai • " + formatSize(total > 0 ? total : downloaded) + " (Ketuk untuk buka)");
+            tvInfo.setText("✓ Tersimpan di Download • " + formatSize(total > 0 ? total : downloaded) + " (Ketuk untuk buka)");
             tvInfo.setTextColor(Color.parseColor("#00B894"));
             card.setOnClickListener(v -> {
                 try {
@@ -378,7 +575,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         } else if (status == DownloadManager.STATUS_FAILED) {
-            tvInfo.setText("✕ Unduhan gagal");
+            tvInfo.setText("✕ Unduhan gagal (Kode: " + reason + ")");
             tvInfo.setTextColor(Color.parseColor("#FF7675"));
         } else {
             tvInfo.setText("⏳ " + formatSize(downloaded) +
