@@ -57,6 +57,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -87,11 +89,13 @@ public class MainActivity extends AppCompatActivity {
         final String title;
         final String sizeText;
         final Uri uri;
+        final String mimeType;
 
-        SavedBlobItem(String title, String sizeText, Uri uri) {
+        SavedBlobItem(String title, String sizeText, Uri uri, String mimeType) {
             this.title = title;
             this.sizeText = sizeText;
             this.uri = uri;
+            this.mimeType = mimeType;
         }
     }
 
@@ -237,16 +241,29 @@ public class MainActivity extends AppCompatActivity {
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
-                String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                String extracted = extractFileNameFromHeader(contentDisposition);
+                String guessed = (extracted != null) ? extracted : URLUtil.guessFileName(url, contentDisposition, mimeType);
+                String finalName = ensureValidFileName(guessed, mimeType, url);
+                String finalMime = resolveMimeType(finalName, mimeType);
+
                 if (url.startsWith("blob:") || url.startsWith("data:")) {
-                    handleBlobOrDataDownload(url, fileName, mimeType);
+                    handleBlobOrDataDownload(url, finalName, finalMime);
                 } else {
-                    enqueueNativeDownload(fileName, url, userAgent, mimeType);
+                    enqueueNativeDownload(finalName, url, userAgent, finalMime);
                 }
             }
         });
 
         swipeRefresh.setOnRefreshListener(() -> webView.reload());
+    }
+
+    private String extractFileNameFromHeader(String contentDisposition) {
+        if (contentDisposition == null) return null;
+        Matcher m = Pattern.compile("filename\\*?=(?:UTF-8''|\"?)([^\";]+)\"?", Pattern.CASE_INSENSITIVE).matcher(contentDisposition);
+        if (m.find()) {
+            return m.group(1).trim();
+        }
+        return null;
     }
 
     private void handleBlobOrDataDownload(String url, String fileName, String mimeType) {
@@ -257,7 +274,7 @@ public class MainActivity extends AppCompatActivity {
         }
         String safeUrl = url.replace("'", "\\'");
         String safeFile = fileName.replace("'", "\\'");
-        String safeMime = (mimeType != null ? mimeType : "application/octet-stream").replace("'", "\\'");
+        String safeMime = (mimeType != null ? mimeType : "video/mp4").replace("'", "\\'");
         String js = "(function(){" +
                 "fetch('" + safeUrl + "').then(r=>r.blob()).then(b=>{" +
                 "var reader=new FileReader();" +
@@ -273,17 +290,26 @@ public class MainActivity extends AppCompatActivity {
         public void saveBase64File(String dataUrl, String rawFileName, String mimeType) {
             try {
                 int commaIdx = dataUrl.indexOf(',');
+                String detectedMime = mimeType;
+                if (dataUrl.startsWith("data:") && commaIdx > 5) {
+                    String headerPart = dataUrl.substring(5, commaIdx);
+                    int semiIdx = headerPart.indexOf(';');
+                    String headerMime = (semiIdx > 0) ? headerPart.substring(0, semiIdx) : headerPart;
+                    if (!headerMime.isEmpty() && !headerMime.equals("application/octet-stream")) {
+                        detectedMime = headerMime;
+                    }
+                }
                 String base64Part = (commaIdx >= 0) ? dataUrl.substring(commaIdx + 1) : dataUrl;
                 byte[] bytes = Base64.decode(base64Part, Base64.DEFAULT);
 
-                String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
-                String finalName = ensureValidFileName(rawFileName, resolvedMime);
-                Uri savedUri = writeBytesToPublicDownloads(finalName, resolvedMime, bytes);
+                String finalName = ensureValidFileName(rawFileName, detectedMime, "");
+                String finalMime = resolveMimeType(finalName, detectedMime);
+                Uri savedUri = writeBytesToPublicDownloads(finalName, finalMime, bytes);
 
                 handler.post(() -> {
                     if (savedUri != null) {
-                        savedBlobItems.add(0, new SavedBlobItem(finalName, formatSize(bytes.length), savedUri));
-                        Toast.makeText(MainActivity.this, "Tersimpan di folder Download: " + finalName, Toast.LENGTH_LONG).show();
+                        savedBlobItems.add(0, new SavedBlobItem(finalName, formatSize(bytes.length), savedUri, finalMime));
+                        Toast.makeText(MainActivity.this, "Tersimpan di Download: " + finalName, Toast.LENGTH_LONG).show();
                         refreshDownloadUI();
                     } else {
                         Toast.makeText(MainActivity.this, "Gagal menulis file ke penyimpanan", Toast.LENGTH_SHORT).show();
@@ -334,16 +360,48 @@ public class MainActivity extends AppCompatActivity {
         return null;
     }
 
-    private String ensureValidFileName(String rawName, String mimeType) {
+    private String ensureValidFileName(String rawName, String mimeType, String url) {
         String clean = (rawName == null || rawName.trim().isEmpty())
                 ? "yttaa_" + System.currentTimeMillis()
                 : rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+
+        if (clean.toLowerCase(Locale.ROOT).endsWith(".bin")) {
+            clean = clean.substring(0, clean.length() - 4);
+        }
+
         if (!clean.contains(".")) {
-            String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
-            if (ext == null || ext.isEmpty()) ext = "bin";
+            String ext = null;
+            if (mimeType != null && !mimeType.equalsIgnoreCase("application/octet-stream")) {
+                ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
+            }
+            if (ext == null || ext.isEmpty() || ext.equals("bin")) {
+                String lower = (clean + " " + url).toLowerCase(Locale.ROOT);
+                if (lower.contains("mp3") || lower.contains("audio")) {
+                    ext = "mp3";
+                } else if (lower.contains("ssstik") || lower.contains("tiktok") || lower.contains("video") || lower.contains("mp4")) {
+                    ext = "mp4";
+                } else if (lower.contains("zip")) {
+                    ext = "zip";
+                } else {
+                    ext = "apk";
+                }
+            }
             clean = clean + "." + ext;
         }
         return clean;
+    }
+
+    private String resolveMimeType(String fileName, String fallbackMime) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot >= 0 && dot < fileName.length() - 1) {
+            String ext = fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+            String mapped = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (mapped != null) return mapped;
+            if (ext.equals("apk")) return "application/vnd.android.package-archive";
+            if (ext.equals("mp4")) return "video/mp4";
+            if (ext.equals("mp3")) return "audio/mpeg";
+        }
+        return (fallbackMime != null && !fallbackMime.isEmpty()) ? fallbackMime : "application/octet-stream";
     }
 
     private void setupNavigation() {
@@ -381,9 +439,8 @@ public class MainActivity extends AppCompatActivity {
         if (show) refreshDownloadUI();
     }
 
-    private void enqueueNativeDownload(String title, String url, String userAgent, String mimeType) {
+    private void enqueueNativeDownload(String safeName, String url, String userAgent, String mimeType) {
         try {
-            String safeName = ensureValidFileName(title, mimeType);
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             String cookies = CookieManager.getInstance().getCookie(url);
             if (cookies != null) req.addRequestHeader("Cookie", cookies);
@@ -408,7 +465,7 @@ public class MainActivity extends AppCompatActivity {
                 downloadIds.add(0, id);
                 lastBytesMap.put(id, 0L);
                 lastTimeMap.put(id, System.currentTimeMillis());
-                Toast.makeText(this, "Mengunduh ke folder Download: " + safeName, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Mengunduh: " + safeName, Toast.LENGTH_SHORT).show();
                 refreshDownloadUI();
             }
         } catch (Exception e) {
@@ -526,7 +583,7 @@ public class MainActivity extends AppCompatActivity {
         card.setOnClickListener(v -> {
             try {
                 Intent open = new Intent(Intent.ACTION_VIEW);
-                open.setDataAndType(item.uri, "*/*");
+                open.setDataAndType(item.uri, item.mimeType);
                 open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(open);
             } catch (Exception e) {
@@ -566,7 +623,7 @@ public class MainActivity extends AppCompatActivity {
                     Uri fileUri = dm.getUriForDownloadedFile(id);
                     if (fileUri != null) {
                         Intent open = new Intent(Intent.ACTION_VIEW);
-                        open.setDataAndType(fileUri, dm.getMimeTypeForDownloadedFile(id));
+                        open.setDataAndType(fileUri, resolveMimeType(title, dm.getMimeTypeForDownloadedFile(id)));
                         open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         startActivity(open);
                     }
