@@ -408,15 +408,6 @@ public class MainActivity extends AppCompatActivity {
         if (btnRefresh != null && webView != null) {
             btnRefresh.setOnClickListener(v -> webView.reload());
         }
-
-        View navGame = findViewById(R.id.navGame);
-        if (navGame != null && webView != null) {
-            navGame.setOnClickListener(v -> {
-                if (tvHeaderTitle != null) tvHeaderTitle.setText("Yttaa — Katalog Game");
-                webView.loadUrl(URL_GAME);
-                if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.START);
-            });
-        }
     }
 
     @Override
