@@ -1,11 +1,13 @@
+
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.drawerlayout.widget.DrawerLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/drawerLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0D1017">
 
-    <!-- Konten Utama -->
+    <!-- Konten utama -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
@@ -15,10 +17,10 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <!-- Header Bar -->
+            <!-- Header -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="60dp"
                 android:background="#141824"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -26,12 +28,12 @@
 
                 <ImageButton
                     android:id="@+id/btnMenu"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Menu"
                     android:src="@android:drawable/ic_menu_sort_by_size"
-                    android:tint="#FFFFFF" />
+                    android:tint="#55E6E0" />
 
                 <TextView
                     android:id="@+id/tvHeaderTitle"
@@ -41,22 +43,22 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Yttaa — Katalog Game"
+                    android:text="YTTAA"
                     android:textColor="#FFFFFF"
-                    android:textSize="16sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <ImageButton
                     android:id="@+id/btnRefresh"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Muat Ulang"
+                    android:contentDescription="Refresh"
                     android:src="@android:drawable/ic_popup_sync"
-                    android:tint="#FFFFFF" />
+                    android:tint="#55E6E0" />
             </LinearLayout>
 
-            <!-- Progress Bar Halaman -->
+            <!-- Progress -->
             <ProgressBar
                 android:id="@+id/webProgressBar"
                 style="?android:attr/progressBarStyleHorizontal"
@@ -66,7 +68,7 @@
                 android:progressTint="#00CEC9"
                 android:visibility="gone" />
 
-            <!-- WebView Utama -->
+            <!-- WebView -->
             <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
                 android:id="@+id/swipeRefresh"
                 android:layout_width="match_parent"
@@ -82,7 +84,7 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Drawer Menu Katalog Game -->
+    <!-- Sidebar -->
     <ScrollView
         android:layout_width="290dp"
         android:layout_height="match_parent"
@@ -95,19 +97,19 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Brand Header di Drawer -->
+            <!-- Brand -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="20dp"
+                android:layout_marginBottom="22dp"
                 android:background="#191F30"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="14dp">
+                android:padding="15dp">
 
                 <ImageView
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
                     android:contentDescription="Logo Yttaa"
                     android:scaleType="centerCrop"
                     android:src="@drawable/yttaa_logo" />
@@ -124,27 +126,72 @@
                         android:layout_height="wrap_content"
                         android:text="YTTAA"
                         android:textColor="#FFFFFF"
-                        android:textSize="17sp"
+                        android:textSize="19sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Katalog Game"
-                        android:textColor="#00CEC9"
-                        android:textSize="12sp" />
+                        android:text="Gaming & Entertainment"
+                        android:textColor="#55E6E0"
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 3 Opsi Baru -->
+            <!-- Section -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:text="MENU UTAMA"
+                android:textColor="#778399"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <!-- Katalog game -->
+            <TextView
+                android:id="@+id/navEnterWeb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="#181E2E"
+                android:padding="16dp"
+                android:text="🎮  Katalog Game"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <!-- Anime -->
+            <TextView
+                android:id="@+id/navAnime"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="#12313A"
+                android:padding="16dp"
+                android:text="▶  Nonton Anime"
+                android:textColor="#55E6E0"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <!-- Section lainnya -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="15dp"
+                android:layout_marginBottom="10dp"
+                android:text="KOMUNITAS"
+                android:textColor="#778399"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/navJoinChannel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
                 android:background="#181E2E"
-                android:padding="14dp"
-                android:text="Join saluran"
+                android:padding="16dp"
+                android:text="✉  Join Saluran"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp" />
 
@@ -154,20 +201,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
                 android:background="#181E2E"
-                android:padding="14dp"
-                android:text="Suport tiktok"
+                android:padding="16dp"
+                android:text="♪  Support TikTok"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/navEnterWeb"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:background="#181E2E"
-                android:padding="14dp"
-                android:text="Masuk via web"
-                android:textColor="#00CEC9"
                 android:textSize="14sp" />
 
         </LinearLayout>
